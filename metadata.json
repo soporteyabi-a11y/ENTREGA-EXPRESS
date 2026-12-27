@@ -1,0 +1,6 @@
+{
+  "name": "Entrega Express",
+  "description": "Sistema integral de gestión logística, pedidos, despachos, flotas, provisiones, mapas en ruta y analítica empresarial.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
