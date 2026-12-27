@@ -28,6 +28,15 @@ import type {
   Novedad,
   Recordatorio,
   EstadoPedido,
+  VehiculoFlota,
+  MantenimientoOrden,
+  CombustibleCarga,
+  PeajeGasto,
+  BodegaItem,
+  BodegaMovimiento,
+  FinanzaMovimiento,
+  CompraOrden,
+  DocumentoCumplimiento,
 } from '../types/logistics';
 import {
   num,
@@ -36,7 +45,6 @@ import {
   getMesNombreDesdeFecha,
   calcularFleteFredy,
   esOperadorFredy,
-  SOLD_STATUSES,
 } from '../lib/utils';
 
 export interface ToastMessage {
@@ -54,6 +62,18 @@ interface LogisticsContextValue {
   clientes: Cliente[];
   novedades: Novedad[];
   recordatorios: Recordatorio[];
+
+  // ERP Collections
+  vehiculosFlota: VehiculoFlota[];
+  mantenimientos: MantenimientoOrden[];
+  combustibleCargas: CombustibleCarga[];
+  peajesGastos: PeajeGasto[];
+  bodegaItems: BodegaItem[];
+  bodegaMovimientos: BodegaMovimiento[];
+  finanzasMovimientos: FinanzaMovimiento[];
+  comprasOrdenes: CompraOrden[];
+  documentosCumplimiento: DocumentoCumplimiento[];
+
   toasts: ToastMessage[];
   notify: (message: string, type?: ToastMessage['type']) => void;
   dismissToast: (id: string) => void;
@@ -98,6 +118,32 @@ interface LogisticsContextValue {
     transportadora: string;
     totalValor: string;
   }) => Promise<void>;
+
+  // ERP CRUD Helpers
+  saveVehiculoFlota: (id: string | null, data: Omit<VehiculoFlota, 'id'>) => Promise<void>;
+  deleteVehiculoFlota: (id: string) => Promise<void>;
+
+  saveMantenimiento: (id: string | null, data: Omit<MantenimientoOrden, 'id'>) => Promise<void>;
+  deleteMantenimiento: (id: string) => Promise<void>;
+
+  saveCombustible: (id: string | null, data: Omit<CombustibleCarga, 'id'>) => Promise<void>;
+  deleteCombustible: (id: string) => Promise<void>;
+
+  savePeaje: (id: string | null, data: Omit<PeajeGasto, 'id'>) => Promise<void>;
+  deletePeaje: (id: string) => Promise<void>;
+
+  saveBodegaItem: (id: string | null, data: Omit<BodegaItem, 'id'>) => Promise<void>;
+  deleteBodegaItem: (id: string) => Promise<void>;
+  registrarMovimientoBodega: (data: Omit<BodegaMovimiento, 'id'>) => Promise<void>;
+
+  saveFinanza: (id: string | null, data: Omit<FinanzaMovimiento, 'id'>) => Promise<void>;
+  deleteFinanza: (id: string) => Promise<void>;
+
+  saveCompra: (id: string | null, data: Omit<CompraOrden, 'id'>) => Promise<void>;
+  deleteCompra: (id: string) => Promise<void>;
+
+  saveDocumentoCumplimiento: (id: string | null, data: Omit<DocumentoCumplimiento, 'id'>) => Promise<void>;
+  deleteDocumentoCumplimiento: (id: string) => Promise<void>;
 }
 
 const LogisticsContext = createContext<LogisticsContextValue | null>(null);
@@ -112,6 +158,17 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [novedades, setNovedades] = useState<Novedad[]>([]);
   const [recordatorios, setRecordatorios] = useState<Recordatorio[]>([]);
+
+  const [vehiculosFlota, setVehiculosFlota] = useState<VehiculoFlota[]>([]);
+  const [mantenimientos, setMantenimientos] = useState<MantenimientoOrden[]>([]);
+  const [combustibleCargas, setCombustibleCargas] = useState<CombustibleCarga[]>([]);
+  const [peajesGastos, setPeajesGastos] = useState<PeajeGasto[]>([]);
+  const [bodegaItems, setBodegaItems] = useState<BodegaItem[]>([]);
+  const [bodegaMovimientos, setBodegaMovimientos] = useState<BodegaMovimiento[]>([]);
+  const [finanzasMovimientos, setFinanzasMovimientos] = useState<FinanzaMovimiento[]>([]);
+  const [comprasOrdenes, setComprasOrdenes] = useState<CompraOrden[]>([]);
+  const [documentosCumplimiento, setDocumentosCumplimiento] = useState<DocumentoCumplimiento[]>([]);
+
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const dismissToast = useCallback((id: string) => {
@@ -141,6 +198,15 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setClientes([]);
       setNovedades([]);
       setRecordatorios([]);
+      setVehiculosFlota([]);
+      setMantenimientos([]);
+      setCombustibleCargas([]);
+      setPeajesGastos([]);
+      setBodegaItems([]);
+      setBodegaMovimientos([]);
+      setFinanzasMovimientos([]);
+      setComprasOrdenes([]);
+      setDocumentosCumplimiento([]);
       setDbConnected(false);
       return;
     }
@@ -189,8 +255,7 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const unsubNov = onSnapshot(
       query(collection(db, 'novedades'), orderBy('timestamp', 'desc')),
       (snap) => {
-        const list: Novedad[] = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Novedad, 'id'>) }));
-        setNovedades(list);
+        setNovedades(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Novedad, 'id'>) })));
       },
       (err) => console.error('Error syncing novedades:', err)
     );
@@ -206,12 +271,120 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       (err) => console.error('Error syncing recordatorios:', err)
     );
 
+    const unsubFlota = onSnapshot(
+      collection(db, 'vehiculos_flota'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<VehiculoFlota, 'id'>) }))
+          .sort((a, b) => (a.placa || '').localeCompare(b.placa || ''));
+        setVehiculosFlota(list);
+      },
+      (err) => console.error('Error syncing vehiculos_flota:', err)
+    );
+
+    const unsubMant = onSnapshot(
+      collection(db, 'mantenimientos'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<MantenimientoOrden, 'id'>) }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setMantenimientos(list);
+      },
+      (err) => console.error('Error syncing mantenimientos:', err)
+    );
+
+    const unsubComb = onSnapshot(
+      collection(db, 'combustible_cargas'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<CombustibleCarga, 'id'>) }))
+          .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+        setCombustibleCargas(list);
+      },
+      (err) => console.error('Error syncing combustible_cargas:', err)
+    );
+
+    const unsubPeajes = onSnapshot(
+      collection(db, 'peajes_gastos'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<PeajeGasto, 'id'>) }))
+          .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+        setPeajesGastos(list);
+      },
+      (err) => console.error('Error syncing peajes_gastos:', err)
+    );
+
+    const unsubBodega = onSnapshot(
+      collection(db, 'bodega_inventario'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<BodegaItem, 'id'>) }))
+          .sort((a, b) => (a.sku || '').localeCompare(b.sku || ''));
+        setBodegaItems(list);
+      },
+      (err) => console.error('Error syncing bodega_inventario:', err)
+    );
+
+    const unsubBodegaMov = onSnapshot(
+      collection(db, 'bodega_movimientos'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<BodegaMovimiento, 'id'>) }))
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setBodegaMovimientos(list);
+      },
+      (err) => console.error('Error syncing bodega_movimientos:', err)
+    );
+
+    const unsubFin = onSnapshot(
+      collection(db, 'finanzas_movimientos'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<FinanzaMovimiento, 'id'>) }))
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setFinanzasMovimientos(list);
+      },
+      (err) => console.error('Error syncing finanzas_movimientos:', err)
+    );
+
+    const unsubComp = onSnapshot(
+      collection(db, 'compras_ordenes'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<CompraOrden, 'id'>) }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setComprasOrdenes(list);
+      },
+      (err) => console.error('Error syncing compras_ordenes:', err)
+    );
+
+    const unsubDocs = onSnapshot(
+      collection(db, 'documentos_cumplimiento'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<DocumentoCumplimiento, 'id'>) }))
+          .sort((a, b) => (a.fechaVencimiento || '9999').localeCompare(b.fechaVencimiento || '9999'));
+        setDocumentosCumplimiento(list);
+      },
+      (err) => console.error('Error syncing documentos_cumplimiento:', err)
+    );
+
     return () => {
       unsubPedidos();
       unsubTrans();
       unsubCli();
       unsubNov();
       unsubRec();
+      unsubFlota();
+      unsubMant();
+      unsubComb();
+      unsubPeajes();
+      unsubBodega();
+      unsubBodegaMov();
+      unsubFin();
+      unsubComp();
+      unsubDocs();
     };
   }, [user, notify]);
 
@@ -351,11 +524,8 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const saveTransportadora = async (id: string | null, data: Omit<Transportadora, 'id'>) => {
-    if (id) {
-      await updateDoc(doc(db, 'transportadoras', id), data);
-    } else {
-      await addDoc(collection(db, 'transportadoras'), data);
-    }
+    if (id) await updateDoc(doc(db, 'transportadoras', id), data);
+    else await addDoc(collection(db, 'transportadoras'), data);
   };
 
   const deleteTransportadora = async (id: string) => {
@@ -378,11 +548,8 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const saveCliente = async (id: string | null, data: Omit<Cliente, 'id'>) => {
-    if (id) {
-      await updateDoc(doc(db, 'clientes', id), data);
-    } else {
-      await addDoc(collection(db, 'clientes'), { ...data, timestamp: Date.now() });
-    }
+    if (id) await updateDoc(doc(db, 'clientes', id), data);
+    else await addDoc(collection(db, 'clientes'), { ...data, timestamp: Date.now() });
   };
 
   const deleteCliente = async (id: string) => {
@@ -390,11 +557,8 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const saveNovedad = async (id: string | null, data: Omit<Novedad, 'id'>) => {
-    if (id) {
-      await updateDoc(doc(db, 'novedades', id), data);
-    } else {
-      await addDoc(collection(db, 'novedades'), { ...data, leida: false, timestamp: Date.now() });
-    }
+    if (id) await updateDoc(doc(db, 'novedades', id), data);
+    else await addDoc(collection(db, 'novedades'), { ...data, leida: false, timestamp: Date.now() });
   };
 
   const deleteNovedad = async (id: string) => {
@@ -410,11 +574,8 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const saveRecordatorio = async (id: string | null, data: Omit<Recordatorio, 'id'>) => {
-    if (id) {
-      await updateDoc(doc(db, 'recordatorios', id), data);
-    } else {
-      await addDoc(collection(db, 'recordatorios'), { ...data, createdAt: Date.now() });
-    }
+    if (id) await updateDoc(doc(db, 'recordatorios', id), data);
+    else await addDoc(collection(db, 'recordatorios'), { ...data, createdAt: Date.now() });
   };
 
   const deleteRecordatorio = async (id: string) => {
@@ -455,6 +616,94 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   };
 
+  // --- New ERP CRUD Helpers ---
+  const saveVehiculoFlota = async (id: string | null, data: Omit<VehiculoFlota, 'id'>) => {
+    if (id) await setDoc(doc(db, 'vehiculos_flota', id), { ...data, updatedAt: Date.now() }, { merge: true });
+    else await addDoc(collection(db, 'vehiculos_flota'), { ...data, updatedAt: Date.now() });
+  };
+  const deleteVehiculoFlota = async (id: string) => {
+    await deleteDoc(doc(db, 'vehiculos_flota', id));
+  };
+
+  const saveMantenimiento = async (id: string | null, data: Omit<MantenimientoOrden, 'id'>) => {
+    if (id) await setDoc(doc(db, 'mantenimientos', id), data, { merge: true });
+    else await addDoc(collection(db, 'mantenimientos'), { ...data, createdAt: Date.now() });
+  };
+  const deleteMantenimiento = async (id: string) => {
+    await deleteDoc(doc(db, 'mantenimientos', id));
+  };
+
+  const saveCombustible = async (id: string | null, data: Omit<CombustibleCarga, 'id'>) => {
+    if (id) await setDoc(doc(db, 'combustible_cargas', id), data, { merge: true });
+    else await addDoc(collection(db, 'combustible_cargas'), { ...data, createdAt: Date.now() });
+  };
+  const deleteCombustible = async (id: string) => {
+    await deleteDoc(doc(db, 'combustible_cargas', id));
+  };
+
+  const savePeaje = async (id: string | null, data: Omit<PeajeGasto, 'id'>) => {
+    if (id) await setDoc(doc(db, 'peajes_gastos', id), data, { merge: true });
+    else await addDoc(collection(db, 'peajes_gastos'), { ...data, createdAt: Date.now() });
+  };
+  const deletePeaje = async (id: string) => {
+    await deleteDoc(doc(db, 'peajes_gastos', id));
+  };
+
+  const saveBodegaItem = async (id: string | null, data: Omit<BodegaItem, 'id'>) => {
+    if (id) await setDoc(doc(db, 'bodega_inventario', id), { ...data, updatedAt: Date.now() }, { merge: true });
+    else await addDoc(collection(db, 'bodega_inventario'), { ...data, updatedAt: Date.now() });
+  };
+  const deleteBodegaItem = async (id: string) => {
+    await deleteDoc(doc(db, 'bodega_inventario', id));
+  };
+
+  const registrarMovimientoBodega = async (data: Omit<BodegaMovimiento, 'id'>) => {
+    await addDoc(collection(db, 'bodega_movimientos'), {
+      ...data,
+      timestamp: data.timestamp || Date.now(),
+    });
+    const item = bodegaItems.find((i) => i.sku.trim().toUpperCase() === data.sku.trim().toUpperCase());
+    if (item) {
+      let nextStock = item.stockActual;
+      let nextAveriados = item.averiados || 0;
+      if (data.tipo === 'Entrada' || data.tipo === 'Devolución') nextStock += data.cantidad;
+      else if (data.tipo === 'Salida' || data.tipo === 'Picking') nextStock = Math.max(0, nextStock - data.cantidad);
+      else if (data.tipo === 'Avería') {
+        nextStock = Math.max(0, nextStock - data.cantidad);
+        nextAveriados += data.cantidad;
+      }
+      await updateDoc(doc(db, 'bodega_inventario', item.id), {
+        stockActual: nextStock,
+        averiados: nextAveriados,
+        updatedAt: Date.now(),
+      });
+    }
+  };
+
+  const saveFinanza = async (id: string | null, data: Omit<FinanzaMovimiento, 'id'>) => {
+    if (id) await setDoc(doc(db, 'finanzas_movimientos', id), data, { merge: true });
+    else await addDoc(collection(db, 'finanzas_movimientos'), { ...data, timestamp: data.timestamp || Date.now() });
+  };
+  const deleteFinanza = async (id: string) => {
+    await deleteDoc(doc(db, 'finanzas_movimientos', id));
+  };
+
+  const saveCompra = async (id: string | null, data: Omit<CompraOrden, 'id'>) => {
+    if (id) await setDoc(doc(db, 'compras_ordenes', id), data, { merge: true });
+    else await addDoc(collection(db, 'compras_ordenes'), { ...data, createdAt: Date.now() });
+  };
+  const deleteCompra = async (id: string) => {
+    await deleteDoc(doc(db, 'compras_ordenes', id));
+  };
+
+  const saveDocumentoCumplimiento = async (id: string | null, data: Omit<DocumentoCumplimiento, 'id'>) => {
+    if (id) await setDoc(doc(db, 'documentos_cumplimiento', id), { ...data, updatedAt: Date.now() }, { merge: true });
+    else await addDoc(collection(db, 'documentos_cumplimiento'), { ...data, updatedAt: Date.now() });
+  };
+  const deleteDocumentoCumplimiento = async (id: string) => {
+    await deleteDoc(doc(db, 'documentos_cumplimiento', id));
+  };
+
   return (
     <LogisticsContext.Provider
       value={{
@@ -466,6 +715,15 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         clientes,
         novedades,
         recordatorios,
+        vehiculosFlota,
+        mantenimientos,
+        combustibleCargas,
+        peajesGastos,
+        bodegaItems,
+        bodegaMovimientos,
+        finanzasMovimientos,
+        comprasOrdenes,
+        documentosCumplimiento,
         toasts,
         notify,
         dismissToast,
@@ -492,6 +750,23 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         toggleRecordatorio,
         obtenerSiguienteSolVehiculoNo,
         registrarSolicitudVehiculo,
+        saveVehiculoFlota,
+        deleteVehiculoFlota,
+        saveMantenimiento,
+        deleteMantenimiento,
+        saveCombustible,
+        deleteCombustible,
+        savePeaje,
+        deletePeaje,
+        saveBodegaItem,
+        deleteBodegaItem,
+        registrarMovimientoBodega,
+        saveFinanza,
+        deleteFinanza,
+        saveCompra,
+        deleteCompra,
+        saveDocumentoCumplimiento,
+        deleteDocumentoCumplimiento,
       }}
     >
       {children}

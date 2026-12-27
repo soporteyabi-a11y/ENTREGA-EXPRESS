@@ -31,6 +31,15 @@ import {
   XCircle,
   Loader2,
   Database,
+  Radar,
+  Bot,
+  DollarSign,
+  Warehouse,
+  FileCheck2,
+  ShoppingCart,
+  Navigation,
+  Briefcase,
+  ShieldCheck,
 } from 'lucide-react';
 import { LogisticsProvider, useLogistics } from './context/LogisticsContext';
 import { AuthGate } from './components/AuthGate';
@@ -55,42 +64,105 @@ import { RecordatoriosView } from './modules/RecordatoriosView';
 import { SeguimientoView } from './modules/SeguimientoView';
 import { MapasView } from './modules/MapasView';
 import { NovedadesView } from './modules/NovedadesView';
-import type { ModuleId, Pedido } from './types/logistics';
+import { TorreControlView } from './modules/TorreControlView';
+import { IaLogisticaView } from './modules/IaLogisticaView';
+import { FinanzasErpView } from './modules/FinanzasErpView';
+import { BodegaWmsView } from './modules/BodegaWmsView';
+import { CumplimientoRndcView } from './modules/CumplimientoRndcView';
+import { ComprasGastosView } from './modules/ComprasGastosView';
+import { AppConductorView } from './modules/AppConductorView';
+import { PortalClientesView } from './modules/PortalClientesView';
+import type { ModuleId, Pedido, WorkspaceId } from './types/logistics';
 import { fmt, num, getFleteEfectivo } from './lib/utils';
+
+interface WorkspaceMeta {
+  id: WorkspaceId;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  defaultModule: ModuleId;
+}
+
+const WORKSPACES: WorkspaceMeta[] = [
+  {
+    id: 'gerencial',
+    label: 'Panel Gerencial',
+    shortLabel: 'Gerencial',
+    icon: Radar,
+    defaultModule: 'torre-control',
+  },
+  {
+    id: 'operaciones',
+    label: 'Operaciones',
+    shortLabel: 'Operaciones',
+    icon: Briefcase,
+    defaultModule: 'inicio',
+  },
+  {
+    id: 'administracion',
+    label: 'Administración',
+    shortLabel: 'Admin',
+    icon: ShieldCheck,
+    defaultModule: 'vehiculos',
+  },
+  {
+    id: 'conductores',
+    label: 'Conductores',
+    shortLabel: 'Conductores',
+    icon: Navigation,
+    defaultModule: 'app-conductor',
+  },
+  {
+    id: 'clientes_portal',
+    label: 'Clientes',
+    shortLabel: 'Clientes',
+    icon: Building2,
+    defaultModule: 'portal-clientes',
+  },
+];
 
 interface NavItem {
   id: ModuleId;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  workspace: WorkspaceId;
   group: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'inicio', label: 'Centro Operativo', icon: Home, group: 'Operaciones' },
-  { id: 'facturacion', label: 'Solicitudes', icon: FileSpreadsheet, group: 'Operaciones' },
-  { id: 'pendiente', label: 'Pendientes', icon: Clock, group: 'Operaciones' },
-  { id: 'despachado', label: 'Despachados', icon: Truck, group: 'Operaciones' },
-  { id: 'seguimiento', label: 'Seguimiento Live', icon: Route, group: 'Operaciones' },
-  { id: 'mapas', label: 'Mapas Pro', icon: MapPin, group: 'Operaciones' },
+  // 1. Panel Gerencial
+  { id: 'torre-control', label: 'Torre de Control', icon: Radar, workspace: 'gerencial', group: 'Dirección & IA' },
+  { id: 'ia-logistica', label: 'Asistente IA (7 Agentes)', icon: Bot, workspace: 'gerencial', group: 'Dirección & IA' },
+  { id: 'dashboard', label: 'Dashboard Ejecutivo', icon: BarChart3, workspace: 'gerencial', group: 'Analítica & KPI' },
+  { id: 'reportes', label: 'Reportes Gerenciales', icon: PieChart, workspace: 'gerencial', group: 'Analítica & KPI' },
+  { id: 'finanzas', label: 'Finanzas & Liquidación', icon: DollarSign, workspace: 'gerencial', group: 'Finanzas & Auditoría' },
+  { id: 'provision', label: 'Provisiones & Fletes', icon: Receipt, workspace: 'gerencial', group: 'Finanzas & Auditoría' },
+  { id: 'diferencias', label: 'Auditoría Diferencias', icon: Scale, workspace: 'gerencial', group: 'Finanzas & Auditoría' },
 
-  { id: 'solicitud-vehiculo', label: 'Solicitud Vehículo', icon: ClipboardList, group: 'Flota & Directorio' },
-  { id: 'vehiculos', label: 'Clasificación Vehículos', icon: CarFront, group: 'Flota & Directorio' },
-  { id: 'transportadoras', label: 'Transportadoras', icon: Building2, group: 'Flota & Directorio' },
-  { id: 'clientes', label: 'Clientes', icon: Users, group: 'Flota & Directorio' },
+  // 2. Operaciones
+  { id: 'inicio', label: 'Centro Operativo', icon: Home, workspace: 'operaciones', group: 'Despachos & Pedidos' },
+  { id: 'facturacion', label: 'Solicitudes', icon: FileSpreadsheet, workspace: 'operaciones', group: 'Despachos & Pedidos' },
+  { id: 'pendiente', label: 'Pendientes', icon: Clock, workspace: 'operaciones', group: 'Despachos & Pedidos' },
+  { id: 'despachado', label: 'Despachados', icon: Truck, workspace: 'operaciones', group: 'Despachos & Pedidos' },
+  { id: 'bodega', label: 'Bodega & Inventarios', icon: Warehouse, workspace: 'operaciones', group: 'Bodega & Rutas' },
+  { id: 'mapas', label: 'Mapas Pro & Rutas IA', icon: MapPin, workspace: 'operaciones', group: 'Bodega & Rutas' },
+  { id: 'seguimiento', label: 'Seguimiento Live', icon: Route, workspace: 'operaciones', group: 'Bodega & Rutas' },
+  { id: 'dialogo', label: 'Novedades & Devoluciones', icon: AlertOctagon, workspace: 'operaciones', group: 'Incidencias & Alertas' },
+  { id: 'recordatorios', label: 'Recordatorios', icon: Bell, workspace: 'operaciones', group: 'Incidencias & Alertas' },
 
-  { id: 'provision', label: 'Provisiones & Fletes', icon: Receipt, group: 'Control Financiero' },
-  { id: 'diferencias', label: 'Auditoría Diferencias', icon: Scale, group: 'Control Financiero' },
-  { id: 'dashboard', label: 'Dashboard Ejecutivo', icon: BarChart3, group: 'Analítica & Gestión' },
-  { id: 'reportes', label: 'Reportes KPI', icon: PieChart, group: 'Analítica & Gestión' },
-  { id: 'recordatorios', label: 'Recordatorios', icon: Bell, group: 'Analítica & Gestión' },
-  { id: 'dialogo', label: 'Novedades & PQRS', icon: AlertOctagon, group: 'Analítica & Gestión' },
-];
+  // 3. Administración
+  { id: 'vehiculos', label: 'Flota & Mantenimiento', icon: CarFront, workspace: 'administracion', group: 'Flota & Cumplimiento' },
+  { id: 'cumplimiento', label: 'Documentos & RNDC', icon: FileCheck2, workspace: 'administracion', group: 'Flota & Cumplimiento' },
+  { id: 'solicitud-vehiculo', label: 'Solicitud Vehículo', icon: ClipboardList, workspace: 'administracion', group: 'Flota & Cumplimiento' },
+  { id: 'transportadoras', label: 'Transportadoras & Terceros', icon: Building2, workspace: 'administracion', group: 'Directorio & Gastos' },
+  { id: 'clientes', label: 'Clientes & Contratos', icon: Users, workspace: 'administracion', group: 'Directorio & Gastos' },
+  { id: 'compras-gastos', label: 'Compras, Combustible & Peajes', icon: ShoppingCart, workspace: 'administracion', group: 'Directorio & Gastos' },
 
-const MODULE_GROUPS = [
-  'Operaciones',
-  'Flota & Directorio',
-  'Control Financiero',
-  'Analítica & Gestión',
+  // 4. Conductores
+  { id: 'app-conductor', label: 'App Conductores & POD', icon: Navigation, workspace: 'conductores', group: 'Operación en Ruta' },
+
+  // 5. Clientes
+  { id: 'portal-clientes', label: 'Portal de Clientes', icon: Building2, workspace: 'clientes_portal', group: 'Autogestión Clientes' },
 ];
 
 const AppShell: React.FC = () => {
@@ -106,6 +178,7 @@ const AppShell: React.FC = () => {
     logout,
   } = useLogistics();
 
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('operaciones');
   const [activeModule, setActiveModule] = useState<ModuleId>('inicio');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -159,12 +232,29 @@ const AppShell: React.FC = () => {
       .slice(0, 8);
   }, [pedidos, globalSearch]);
 
+  const workspaceItems = useMemo(
+    () => NAV_ITEMS.filter((item) => item.workspace === activeWorkspace),
+    [activeWorkspace]
+  );
+
+  const workspaceGroups = useMemo(() => {
+    const seen = new Set<string>();
+    const groups: string[] = [];
+    workspaceItems.forEach((it) => {
+      if (!seen.has(it.group)) {
+        seen.add(it.group);
+        groups.push(it.group);
+      }
+    });
+    return groups;
+  }, [workspaceItems]);
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-3 text-slate-300">
         <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
         <p className="text-xs font-medium tracking-wide text-slate-400">
-          Iniciando plataforma logística Entrega Express...
+          Iniciando plataforma ERP logística Entrega Express...
         </p>
       </div>
     );
@@ -184,18 +274,31 @@ const AppShell: React.FC = () => {
     setOpModalOpen(true);
   };
 
-  const handleTrackOnMap = (id: string) => {
-    setMapSelectedId(id);
-    setActiveModule('mapas');
-    setMobileMenuOpen(false);
-  };
-
-  const activeNavItem = NAV_ITEMS.find((i) => i.id === activeModule);
-
   const handleNavigate = (id: ModuleId) => {
+    const found = NAV_ITEMS.find((i) => i.id === id);
+    if (found) {
+      setActiveWorkspace(found.workspace);
+    }
     setActiveModule(id);
     setMobileMenuOpen(false);
   };
+
+  const handleSelectWorkspace = (wsId: WorkspaceId) => {
+    const ws = WORKSPACES.find((w) => w.id === wsId);
+    setActiveWorkspace(wsId);
+    if (ws) {
+      setActiveModule(ws.defaultModule);
+    }
+    setMobileMenuOpen(false);
+  };
+
+  const handleTrackOnMap = (id: string) => {
+    setMapSelectedId(id);
+    handleNavigate('mapas');
+  };
+
+  const activeNavItem = NAV_ITEMS.find((i) => i.id === activeModule);
+  const activeWorkspaceMeta = WORKSPACES.find((w) => w.id === activeWorkspace);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex">
@@ -224,7 +327,7 @@ const AppShell: React.FC = () => {
                 <div className="text-sm font-bold text-white font-display tracking-tight truncate">
                   Entrega Express
                 </div>
-                <div className="text-[11px] text-slate-400 truncate">Latin Products SAS</div>
+                <div className="text-[11px] text-slate-400 truncate">ERP Logístico Integral</div>
               </div>
             )}
           </div>
@@ -237,10 +340,30 @@ const AppShell: React.FC = () => {
           </button>
         </div>
 
-        {/* Navigation Links */}
+        {/* Mobile Workspace Selector inside Drawer */}
+        {!sidebarCollapsed && (
+          <div className="p-3 border-b border-slate-800 lg:hidden">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+              Espacio de Trabajo
+            </div>
+            <select
+              value={activeWorkspace}
+              onChange={(e) => handleSelectWorkspace(e.target.value as WorkspaceId)}
+              className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+            >
+              {WORKSPACES.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Navigation Links for Active Workspace */}
         <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
-          {MODULE_GROUPS.map((group) => {
-            const items = NAV_ITEMS.filter((i) => i.group === group);
+          {workspaceGroups.map((group) => {
+            const items = workspaceItems.filter((i) => i.group === group);
             return (
               <div key={group} className="space-y-1">
                 {!sidebarCollapsed && (
@@ -290,6 +413,34 @@ const AppShell: React.FC = () => {
               </div>
             );
           })}
+
+          {/* Cross-Workspace Quick Access when collapsed or for convenience */}
+          {!sidebarCollapsed && (
+            <div className="pt-3 border-t border-slate-800/80 space-y-1">
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Cambiar Espacio
+              </div>
+              {WORKSPACES.map((ws) => {
+                const WIcon = ws.icon;
+                const isWsActive = activeWorkspace === ws.id;
+                return (
+                  <button
+                    key={ws.id}
+                    type="button"
+                    onClick={() => handleSelectWorkspace(ws.id)}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                      isWsActive
+                        ? 'bg-slate-800 text-white border border-slate-700'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent'
+                    }`}
+                  >
+                    <WIcon className={`w-3.5 h-3.5 shrink-0 ${isWsActive ? 'text-cyan-400' : ''}`} />
+                    <span className="truncate">{ws.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </nav>
 
         {/* Bottom User / Sync */}
@@ -323,133 +474,176 @@ const AppShell: React.FC = () => {
       {/* Main Content Wrapper */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
-        <header className="no-print sticky top-0 z-30 h-16 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 lg:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              aria-label="Abrir menú"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              className="hidden lg:inline-flex p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              aria-label="Alternar barra lateral"
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
-            </button>
-            <div className="min-w-0">
-              <div className="text-xs text-slate-400 hidden sm:block">{activeNavItem?.group}</div>
-              <div className="text-sm font-semibold text-white truncate">
-                {activeNavItem?.label || 'Entrega Express'}
+        <header className="no-print sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800">
+          <div className="h-16 px-4 lg:px-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                aria-label="Abrir menú"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((c) => !c)}
+                className="hidden lg:inline-flex p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                aria-label="Alternar barra lateral"
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="w-4 h-4" />
+                ) : (
+                  <PanelLeftClose className="w-4 h-4" />
+                )}
+              </button>
+              <div className="min-w-0">
+                <div className="text-[11px] text-cyan-400/90 font-medium hidden sm:block truncate">
+                  {activeWorkspaceMeta?.label} · {activeNavItem?.group}
+                </div>
+                <div className="text-sm font-semibold text-white truncate">
+                  {activeNavItem?.label || 'Entrega Express'}
+                </div>
               </div>
+            </div>
+
+            {/* Global Quick Search */}
+            <div ref={searchBoxRef} className="relative flex-1 max-w-md hidden md:block">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={globalSearch}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setGlobalSearch(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Búsqueda rápida: PV, OC, Factura, Cliente o Placa..."
+                className="w-full pl-9 pr-8 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
+              />
+              {globalSearch && (
+                <button
+                  type="button"
+                  onClick={() => setGlobalSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {searchOpen && globalSearch.trim().length >= 2 && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-50">
+                  {searchResults.length === 0 ? (
+                    <div className="p-3 text-xs text-slate-400 text-center">
+                      Sin coincidencias para &ldquo;{globalSearch}&rdquo;
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-800 max-h-80 overflow-y-auto">
+                      {searchResults.map((r) => (
+                        <div
+                          key={r.id}
+                          className="p-2.5 hover:bg-slate-800/70 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              openEditPedido(r);
+                              setSearchOpen(false);
+                            }}
+                            className="flex-1 text-left min-w-0 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 font-mono">
+                              <span className="text-cyan-400 font-semibold">
+                                PV {r.pv || r.solicitudNo}
+                              </span>
+                              {r.factura && <span className="text-slate-400">· Fac {r.factura}</span>}
+                              <span className="text-amber-300">· {r.estado}</span>
+                            </div>
+                            <div className="text-slate-200 truncate mt-0.5">
+                              {r.cliente} · {r.ciudad || 'Sin destino'}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleTrackOnMap(r.id);
+                              setSearchOpen(false);
+                            }}
+                            title="Ver en Mapa"
+                            className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-rose-400 cursor-pointer shrink-0"
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Quick Actions */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPdfModalOpen(true)}
+                className="px-3 py-1.5 text-xs font-medium text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <FileUp className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Cargar PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={openNewPedido}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Nueva Solicitud</span>
+              </button>
             </div>
           </div>
 
-          {/* Global Quick Search */}
-          <div ref={searchBoxRef} className="relative flex-1 max-w-md hidden md:block">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              value={globalSearch}
-              onFocus={() => setSearchOpen(true)}
-              onChange={(e) => {
-                setGlobalSearch(e.target.value);
-                setSearchOpen(true);
-              }}
-              placeholder="Búsqueda rápida: PV, OC, Factura, Cliente o Placa..."
-              className="w-full pl-9 pr-8 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
-            />
-            {globalSearch && (
-              <button
-                type="button"
-                onClick={() => setGlobalSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {searchOpen && globalSearch.trim().length >= 2 && (
-              <div className="absolute left-0 right-0 mt-1.5 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-50">
-                {searchResults.length === 0 ? (
-                  <div className="p-3 text-xs text-slate-400 text-center">
-                    Sin coincidencias para &ldquo;{globalSearch}&rdquo;
-                  </div>
-                ) : (
-                  <div className="divide-y divide-slate-800 max-h-80 overflow-y-auto">
-                    {searchResults.map((r) => (
-                      <div
-                        key={r.id}
-                        className="p-2.5 hover:bg-slate-800/70 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            openEditPedido(r);
-                            setSearchOpen(false);
-                          }}
-                          className="flex-1 text-left min-w-0 cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2 font-mono">
-                            <span className="text-cyan-400 font-semibold">
-                              PV {r.pv || r.solicitudNo}
-                            </span>
-                            {r.factura && <span className="text-slate-400">· Fac {r.factura}</span>}
-                            <span className="text-amber-300">· {r.estado}</span>
-                          </div>
-                          <div className="text-slate-200 truncate mt-0.5">
-                            {r.cliente} · {r.ciudad || 'Sin destino'}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleTrackOnMap(r.id);
-                            setSearchOpen(false);
-                          }}
-                          title="Ver en Mapa"
-                          className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-rose-400 cursor-pointer shrink-0"
-                        >
-                          <MapPin className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Quick Actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setPdfModalOpen(true)}
-              className="px-3 py-1.5 text-xs font-medium text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <FileUp className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Cargar PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={openNewPedido}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Nueva Solicitud</span>
-            </button>
+          {/* 5-Workspace Strip (Desktop) */}
+          <div className="hidden lg:flex items-center gap-1 px-6 py-2 bg-slate-950/70 border-t border-slate-800/80 overflow-x-auto">
+            {WORKSPACES.map((ws) => {
+              const Icon = ws.icon;
+              const active = activeWorkspace === ws.id;
+              return (
+                <button
+                  key={ws.id}
+                  type="button"
+                  onClick={() => handleSelectWorkspace(ws.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-cyan-400' : ''}`} />
+                  <span>{ws.label}</span>
+                </button>
+              );
+            })}
           </div>
         </header>
 
         {/* Active View */}
         <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto no-print">
+          {/* Panel Gerencial */}
+          {activeModule === 'torre-control' && (
+            <TorreControlView
+              onNavigate={handleNavigate}
+              onTrackOnMap={handleTrackOnMap}
+              onEditPedido={openEditPedido}
+            />
+          )}
+          {activeModule === 'ia-logistica' && <IaLogisticaView />}
+          {activeModule === 'dashboard' && <DashboardView />}
+          {activeModule === 'reportes' && <ReportesView />}
+          {activeModule === 'finanzas' && <FinanzasErpView />}
+          {activeModule === 'provision' && <ProvisionesView />}
+          {activeModule === 'diferencias' && <DiferenciasView />}
+
+          {/* Operaciones */}
           {activeModule === 'inicio' && (
             <InicioView
               onEditPedido={openEditPedido}
@@ -483,20 +677,34 @@ const AppShell: React.FC = () => {
               onOpenConsolidado={(orders) => setConsolidadoOrders(orders)}
             />
           )}
-          {activeModule === 'vehiculos' && <VehiculosView />}
-          {activeModule === 'transportadoras' && <TransportadorasView />}
-          {activeModule === 'clientes' && <ClientesView />}
-          {activeModule === 'solicitud-vehiculo' && <SolicitudVehiculoView />}
-          {activeModule === 'provision' && <ProvisionesView />}
-          {activeModule === 'diferencias' && <DiferenciasView />}
-          {activeModule === 'dashboard' && <DashboardView />}
-          {activeModule === 'reportes' && <ReportesView />}
-          {activeModule === 'recordatorios' && <RecordatoriosView />}
-          {activeModule === 'seguimiento' && <SeguimientoView onTrackOnMap={handleTrackOnMap} />}
+          {activeModule === 'bodega' && <BodegaWmsView />}
           {activeModule === 'mapas' && (
             <MapasView selectedPedidoId={mapSelectedId} onSelectPedidoId={setMapSelectedId} />
           )}
+          {activeModule === 'seguimiento' && <SeguimientoView onTrackOnMap={handleTrackOnMap} />}
           {activeModule === 'dialogo' && <NovedadesView />}
+          {activeModule === 'recordatorios' && <RecordatoriosView />}
+
+          {/* Administración */}
+          {activeModule === 'vehiculos' && <VehiculosView />}
+          {activeModule === 'cumplimiento' && <CumplimientoRndcView />}
+          {activeModule === 'solicitud-vehiculo' && <SolicitudVehiculoView />}
+          {activeModule === 'transportadoras' && <TransportadorasView />}
+          {activeModule === 'clientes' && <ClientesView />}
+          {activeModule === 'compras-gastos' && <ComprasGastosView />}
+
+          {/* Conductores */}
+          {activeModule === 'app-conductor' && (
+            <AppConductorView onTrackOnMap={handleTrackOnMap} />
+          )}
+
+          {/* Portal de Clientes */}
+          {activeModule === 'portal-clientes' && (
+            <PortalClientesView
+              onTrackOnMap={handleTrackOnMap}
+              onPrintSolicitud={(p) => setPrintPedido(p)}
+            />
+          )}
         </main>
       </div>
 

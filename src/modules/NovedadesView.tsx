@@ -18,8 +18,10 @@ const TIPOS_NOVEDAD = [
   'Observación General',
   'Avería / Daño',
   'Devolución',
+  'Entrega Fallida (Logística Inversa)',
   'Faltante / Sobrante',
   'Retraso en Ruta',
+  'Accidente / Siniestro',
   'Cita Reprogramada',
   'Costo Adicional / Stand-by',
 ];
