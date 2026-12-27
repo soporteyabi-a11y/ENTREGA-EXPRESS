@@ -19,6 +19,7 @@ import {
   orderBy,
   limit,
   serverTimestamp,
+  runTransaction,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import type {
@@ -82,7 +83,7 @@ interface LogisticsContextValue {
 
   // Pedidos CRUD & Repairs
   savePedido: (id: string | null, data: Partial<Pedido>) => Promise<string>;
-  deletePedido: (id: string) => Promise<void>;
+  deletePedido: (id: string, motivo?: string) => Promise<void>;
   updateEstadoPedido: (id: string, estado: EstadoPedido | string) => Promise<void>;
   verificarPinYAnular: (id: string, pin: string, motivo: string) => Promise<{ ok: boolean; error?: string; responsable?: string }>;
   repararMesesInconsistentes: () => Promise<number>;
@@ -410,7 +411,35 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const deletePedido = async (id: string) => {
+  const registrarAuditoria = async (
+    accion: string,
+    coleccion: string,
+    documentoId: string,
+    detalle: string
+  ) => {
+    try {
+      await addDoc(collection(db, 'auditoria_eventos'), {
+        accion,
+        coleccion,
+        documentoId,
+        detalle,
+        actorUid: user?.uid || 'anon',
+        actorEmail: user?.email || '',
+        timestamp: Date.now(),
+      });
+    } catch (err) {
+      console.error('Error registrando auditoria_eventos:', err);
+    }
+  };
+
+  const deletePedido = async (id: string, motivo?: string) => {
+    const target = pedidos.find((p) => p.id === id);
+    await registrarAuditoria(
+      'DELETE_PEDIDO',
+      'pedidos',
+      id,
+      `PV: ${target?.pv || target?.solicitudNo || id} | Cliente: ${target?.cliente || '-'} | Motivo: ${motivo || 'Sin especificar'}`
+    );
     await deleteDoc(doc(db, 'pedidos', id));
   };
 
@@ -419,50 +448,47 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const verificarPinYAnular = async (id: string, pin: string, motivo: string) => {
-    const snap = await getDocs(collection(db, 'seguridad_pines'));
-    let necesitaSembrar = snap.empty;
-    if (!necesitaSembrar) {
-      snap.forEach((d) => {
-        const data = d.data();
-        if (
-          d.id.length === 4 ||
-          ['FREDY HERNANDEZ', 'JAIR RAMIREZ', 'DIANA', 'MARIO', 'ANGELICA', 'JUAN'].includes(data?.nombre) ||
-          ['1010', '2020', '3030'].includes(data?.pin)
-        ) {
-          necesitaSembrar = true;
-        }
-      });
-    }
+    let responsable = '';
+    const idToken = await user?.getIdToken();
 
-    if (necesitaSembrar) {
-      for (const d of snap.docs) {
-        await deleteDoc(doc(db, 'seguridad_pines', d.id));
-      }
-      const predeterminados = [
-        { pin: '8431', nombre: 'WASHINGTON QUIÑONES' },
-        { pin: '2695', nombre: 'DEYCI MAGALY' },
-        { pin: '7158', nombre: 'JUAN BARRIOS' },
-        { pin: '4927', nombre: 'DIEGO PLAZA' },
-        { pin: '6384', nombre: 'ANTONIO CALDERON' },
-      ];
-      for (const item of predeterminados) {
-        const hashed = await hashPin(item.pin);
-        await setDoc(doc(db, 'seguridad_pines', hashed), {
-          pin: hashed,
-          nombre: item.nombre,
-          activo: true,
-          fechaCreado: new Date().toISOString(),
+    // 1. Validate against server-side ADMIN_PIN_CODES if configured
+    if (idToken) {
+      try {
+        const resp = await fetch('/api/security/verify-pin', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ pin }),
         });
+        const data = (await resp.json()) as {
+          ok?: boolean;
+          responsable?: string;
+          error?: string;
+          fallbackToFirestore?: boolean;
+        };
+        if (resp.status === 429 || (resp.status === 403 && !data.fallbackToFirestore)) {
+          return { ok: false, error: data.error || 'PIN de autorización incorrecto.' };
+        }
+        if (data.ok) {
+          responsable = data.responsable || user?.email || 'Autorizado';
+        }
+      } catch {
+        // Proceed to Firestore hash lookup if backend call is unreachable
       }
     }
 
-    const hashedInput = await hashPin(pin);
-    const pinDoc = await getDoc(doc(db, 'seguridad_pines', hashedInput));
-    if (!pinDoc.exists() || pinDoc.data()?.activo === false) {
-      return { ok: false, error: 'PIN de autorización incorrecto.' };
+    // 2. Read-only lookup against existing seguridad_pines hashes in Firestore
+    if (!responsable) {
+      const hashedInput = await hashPin(pin);
+      const pinDoc = await getDoc(doc(db, 'seguridad_pines', hashedInput));
+      if (!pinDoc.exists() || pinDoc.data()?.activo === false) {
+        return { ok: false, error: 'PIN de autorización incorrecto o no configurado.' };
+      }
+      responsable = pinDoc.data()?.nombre || 'Autorizado';
     }
 
-    const responsable = pinDoc.data()?.nombre || 'Autorizado';
     const target = pedidos.find((p) => p.id === id);
     const fechaHora = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
     const nuevaNota = `\n[ANULADO - Fecha: ${fechaHora} - Responsable: ${responsable} - Motivo: ${motivo}]`;
@@ -471,6 +497,12 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       observaciones: (target?.observaciones || '') + nuevaNota,
       updatedAt: Date.now(),
     });
+    await registrarAuditoria(
+      'ANULAR_PEDIDO',
+      'pedidos',
+      id,
+      `PV: ${target?.pv || target?.solicitudNo || id} | Autorizó: ${responsable} | Motivo: ${motivo}`
+    );
     return { ok: true, responsable };
   };
 
@@ -658,26 +690,42 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const registrarMovimientoBodega = async (data: Omit<BodegaMovimiento, 'id'>) => {
-    await addDoc(collection(db, 'bodega_movimientos'), {
+    const item = bodegaItems.find(
+      (i) => i.sku.trim().toUpperCase() === data.sku.trim().toUpperCase()
+    );
+    const movRef = doc(collection(db, 'bodega_movimientos'));
+    const movPayload = {
       ...data,
       timestamp: data.timestamp || Date.now(),
-    });
-    const item = bodegaItems.find((i) => i.sku.trim().toUpperCase() === data.sku.trim().toUpperCase());
-    if (item) {
-      let nextStock = item.stockActual;
-      let nextAveriados = item.averiados || 0;
-      if (data.tipo === 'Entrada' || data.tipo === 'Devolución') nextStock += data.cantidad;
-      else if (data.tipo === 'Salida' || data.tipo === 'Picking') nextStock = Math.max(0, nextStock - data.cantidad);
-      else if (data.tipo === 'Avería') {
+    };
+
+    if (!item) {
+      await setDoc(movRef, movPayload);
+      return;
+    }
+
+    const itemRef = doc(db, 'bodega_inventario', item.id);
+    await runTransaction(db, async (tx) => {
+      const itemSnap = await tx.get(itemRef);
+      tx.set(movRef, movPayload);
+      if (!itemSnap.exists()) return;
+      const cur = itemSnap.data() as BodegaItem;
+      let nextStock = num(cur.stockActual);
+      let nextAveriados = num(cur.averiados);
+      if (data.tipo === 'Entrada' || data.tipo === 'Devolución') {
+        nextStock += data.cantidad;
+      } else if (data.tipo === 'Salida' || data.tipo === 'Picking') {
+        nextStock = Math.max(0, nextStock - data.cantidad);
+      } else if (data.tipo === 'Avería') {
         nextStock = Math.max(0, nextStock - data.cantidad);
         nextAveriados += data.cantidad;
       }
-      await updateDoc(doc(db, 'bodega_inventario', item.id), {
+      tx.update(itemRef, {
         stockActual: nextStock,
         averiados: nextAveriados,
         updatedAt: Date.now(),
       });
-    }
+    });
   };
 
   const saveFinanza = async (id: string | null, data: Omit<FinanzaMovimiento, 'id'>) => {

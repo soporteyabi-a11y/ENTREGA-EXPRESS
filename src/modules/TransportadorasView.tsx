@@ -3,6 +3,7 @@ import { Plus, Search, Pencil, Trash2, X, Sparkles } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
 import type { Transportadora } from '../types/logistics';
 import { PaginationBar } from '../components/PaginationBar';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 
 export const TransportadorasView: React.FC = () => {
   const {
@@ -16,6 +17,7 @@ export const TransportadorasView: React.FC = () => {
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmMode, setConfirmMode] = useState<{ type: 'clean' } | { type: 'delete'; item: Transportadora } | null>(null);
   const [form, setForm] = useState<Omit<Transportadora, 'id'>>({
     nombre: '',
     nit: '',
@@ -90,10 +92,8 @@ export const TransportadorasView: React.FC = () => {
     }
   };
 
-  const handleCleanDuplicates = async () => {
-    if (!window.confirm('¿Desea eliminar registros de operadores duplicados por nombre?')) return;
-    const removed = await limpiarDuplicadosTransportadoras();
-    notify(`Limpieza completada: ${removed} duplicados eliminados`, 'info');
+  const handleCleanDuplicates = () => {
+    setConfirmMode({ type: 'clean' });
   };
 
   return (
@@ -184,12 +184,7 @@ export const TransportadorasView: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            if (window.confirm(`¿Eliminar operador ${t.nombre}?`)) {
-                              await deleteTransportadora(t.id);
-                              notify('Operador eliminado', 'info');
-                            }
-                          }}
+                          onClick={() => setConfirmMode({ type: 'delete', item: t })}
                           className="p-1.5 rounded-md border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -320,6 +315,34 @@ export const TransportadorasView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmMode)}
+        title={
+          confirmMode?.type === 'clean'
+            ? 'Limpiar Operadores Duplicados'
+            : 'Eliminar Operador Logístico'
+        }
+        description={
+          confirmMode?.type === 'clean'
+            ? 'Se eliminarán los registros de operadores duplicados conservando el primero por nombre.'
+            : `¿Eliminar operador ${confirmMode?.type === 'delete' ? confirmMode.item.nombre : ''}?`
+        }
+        confirmLabel={confirmMode?.type === 'clean' ? 'Limpiar Duplicados' : 'Eliminar Operador'}
+        danger
+        onConfirm={async () => {
+          if (!confirmMode) return;
+          if (confirmMode.type === 'clean') {
+            const removed = await limpiarDuplicadosTransportadoras();
+            notify(`Limpieza completada: ${removed} duplicados eliminados`, 'info');
+          } else {
+            await deleteTransportadora(confirmMode.item.id);
+            notify('Operador eliminado', 'info');
+          }
+          setConfirmMode(null);
+        }}
+        onCancel={() => setConfirmMode(null)}
+      />
     </div>
   );
 };

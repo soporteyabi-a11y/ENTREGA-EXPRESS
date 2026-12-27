@@ -222,9 +222,16 @@ export const IaLogisticaView: React.FC = () => {
     setLoading(true);
 
     try {
+      const idToken = await (await import('../lib/firebase')).auth.currentUser?.getIdToken();
+      if (!idToken) {
+        throw new Error('Debes mantener una sesión activa para consultar el asistente IA.');
+      }
       const resp = await fetch('/api/ai/agent', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           agent: selectedAgent,
           prompt: q,

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, CheckCircle2, Clock, X } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 import type { Recordatorio } from '../types/logistics';
 
 export const RecordatoriosView: React.FC = () => {
@@ -14,6 +15,7 @@ export const RecordatoriosView: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Recordatorio | null>(null);
   const [titulo, setTitulo] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [fecha, setFecha] = useState('');
@@ -190,12 +192,7 @@ export const RecordatoriosView: React.FC = () => {
                           )}
                           <button
                             type="button"
-                            onClick={async () => {
-                              if (window.confirm('¿Eliminar este recordatorio?')) {
-                                await deleteRecordatorio(r.id);
-                                notify('Recordatorio eliminado', 'info');
-                              }
-                            }}
+                            onClick={() => setDeleteTarget(r)}
                             className="p-1.5 rounded border border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/30 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -290,6 +287,21 @@ export const RecordatoriosView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Eliminar Recordatorio"
+        description={`¿Eliminar el recordatorio "${deleteTarget?.titulo || ''}"?`}
+        confirmLabel="Eliminar"
+        danger
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await deleteRecordatorio(deleteTarget.id);
+          notify('Recordatorio eliminado', 'info');
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

@@ -9,6 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
+import { uploadEvidenceFile } from '../lib/firebase';
+import { isSafeHttpUrl } from '../lib/utils';
 import type { DocumentoCumplimiento } from '../types/logistics';
 
 const ENTIDADES: DocumentoCumplimiento['entidadTipo'][] = [
@@ -81,6 +83,7 @@ export const CumplimientoRndcView: React.FC = () => {
     useState<DocumentoCumplimiento['modalidadRNDC']>('Carga General');
   const [filtroEntidad, setFiltroEntidad] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   const [form, setForm] = useState<Omit<DocumentoCumplimiento, 'id' | 'updatedAt'>>({
     entidadTipo: 'Manifiesto RNDC',
@@ -122,10 +125,30 @@ export const CumplimientoRndcView: React.FC = () => {
     return { ...modInfo, checks };
   }, [modalidadEval, documentosCumplimiento]);
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingFile(true);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const url = await uploadEvidenceFile(`cumplimiento/${Date.now()}_${safeName}`, file);
+      setForm((prev) => ({ ...prev, urlAdjunto: url }));
+      notify('Archivo subido a Firebase Storage', 'success');
+    } catch {
+      notify('No se pudo subir a Storage; puedes pegar un enlace https:// válido', 'warning');
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.entidadNombre.trim() || !form.documentoNombre.trim()) {
       notify('Entidad y nombre del documento son obligatorios', 'warning');
+      return;
+    }
+    if (form.urlAdjunto && !isSafeHttpUrl(form.urlAdjunto)) {
+      notify('La URL del adjunto debe iniciar por https:// o http://', 'warning');
       return;
     }
     await saveDocumentoCumplimiento(null, {
@@ -283,11 +306,11 @@ export const CumplimientoRndcView: React.FC = () => {
                     </td>
                     <td className="px-3.5 py-3 text-center">
                       <div className="inline-flex items-center gap-1.5">
-                        {d.urlAdjunto && (
+                        {isSafeHttpUrl(d.urlAdjunto) && (
                           <a
                             href={d.urlAdjunto}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noreferrer noopener"
                             className="p-1.5 text-cyan-400 hover:bg-cyan-500/15 rounded"
                             title="Abrir adjunto"
                           >
@@ -417,8 +440,20 @@ export const CumplimientoRndcView: React.FC = () => {
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-slate-400 mb-1">URL / Enlace Adjunto</label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-slate-400">Adjunto (Storage o URL https://)</label>
+                  <label className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-[11px] text-cyan-300 rounded cursor-pointer">
+                    {uploadingFile ? 'Subiendo...' : 'Subir PDF / Imagen'}
+                    <input
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={handleFileUpload}
+                      disabled={uploadingFile}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
                 <input
                   value={form.urlAdjunto}
                   onChange={(e) => setForm({ ...form, urlAdjunto: e.target.value })}

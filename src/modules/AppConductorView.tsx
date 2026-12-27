@@ -15,6 +15,7 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
+import { uploadEvidenceFile } from '../lib/firebase';
 import type { Pedido } from '../types/logistics';
 import { StatusBadge } from '../components/StatusBadge';
 import { fmt, num } from '../lib/utils';
@@ -209,6 +210,11 @@ export const AppConductorView: React.FC<AppConductorViewProps> = ({ onTrackOnMap
     }
   };
 
+  const dataUrlToBlob = async (dataUrl: string): Promise<Blob> => {
+    const res = await fetch(dataUrl);
+    return res.blob();
+  };
+
   const handleSavePod = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!podTarget) return;
@@ -218,10 +224,33 @@ export const AppConductorView: React.FC<AppConductorViewProps> = ({ onTrackOnMap
     }
     setSavingPod(true);
     try {
-      let firmaDataUrl = podTarget.podFirmaDataUrl || '';
+      let firmaVal = podTarget.podFirmaDataUrl || '';
       if (canvasRef.current && hasSignature) {
-        firmaDataUrl = canvasRef.current.toDataURL('image/png');
+        firmaVal = canvasRef.current.toDataURL('image/png');
       }
+
+      let fotoVal = podFoto || '';
+      let usedFallback = false;
+      const ts = Date.now();
+
+      if (fotoVal.startsWith('data:image/')) {
+        try {
+          const blob = await dataUrlToBlob(fotoVal);
+          fotoVal = await uploadEvidenceFile(`pod/${podTarget.id}/foto_${ts}.jpg`, blob);
+        } catch {
+          usedFallback = true;
+        }
+      }
+
+      if (firmaVal.startsWith('data:image/')) {
+        try {
+          const blob = await dataUrlToBlob(firmaVal);
+          firmaVal = await uploadEvidenceFile(`pod/${podTarget.id}/firma_${ts}.png`, blob);
+        } catch {
+          usedFallback = true;
+        }
+      }
+
       const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
       await savePedido(podTarget.id, {
         recogidaConfirmada: true,
@@ -230,12 +259,17 @@ export const AppConductorView: React.FC<AppConductorViewProps> = ({ onTrackOnMap
         fechaPOD: nowStr,
         fechaEntrega: new Date().toISOString().slice(0, 10),
         podReceptor: podReceptor.trim(),
-        podFotoDataUrl: podFoto || undefined,
-        podFirmaDataUrl: firmaDataUrl || undefined,
+        podFotoDataUrl: fotoVal || undefined,
+        podFirmaDataUrl: firmaVal || undefined,
         estado: 'Entregado',
         estadoPicking: 'Despachado',
       });
-      notify(`Entrega POD registrada para PV ${podTarget.pv || podTarget.solicitudNo}`, 'success');
+      notify(
+        usedFallback
+          ? `POD guardado en pedido PV ${podTarget.pv || podTarget.solicitudNo} (almacenamiento local de respaldo)`
+          : `Entrega POD y evidencias subidas a Storage para PV ${podTarget.pv || podTarget.solicitudNo}`,
+        'success'
+      );
       setPodTarget(null);
     } catch {
       notify('Error guardando confirmación de entrega (POD)', 'error');

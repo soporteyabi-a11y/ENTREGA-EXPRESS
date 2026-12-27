@@ -20,6 +20,7 @@ import {
 } from '../lib/utils';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 
 export const ProvisionesView: React.FC = () => {
   const { pedidos, transportadoras, savePedido, recalcularFletesFredy, notify } = useLogistics();
@@ -33,6 +34,7 @@ export const ProvisionesView: React.FC = () => {
   const [vistaResumida, setVistaResumida] = useState(false);
   const [editingProvId, setEditingProvId] = useState<string | null>(null);
   const [editingProvVal, setEditingProvVal] = useState('');
+  const [recalcTarget, setRecalcTarget] = useState<Pedido[] | null>(null);
   const pageSize = 10;
 
   const operadoresUnicos = useMemo(() => {
@@ -111,20 +113,13 @@ export const ProvisionesView: React.FC = () => {
     });
   };
 
-  const handleRecalcFredy = async () => {
+  const handleRecalcFredy = () => {
     const fredyItems = filtered.filter((d) => esOperadorFredy(d.transportadora));
     if (fredyItems.length === 0) {
       notify('No hay registros de Fredy Hernández en el filtro actual', 'warning');
       return;
     }
-    if (
-      !window.confirm(
-        `Se recalcularán y guardarán en Firestore ${fredyItems.length} registros de Fredy Hernández. ¿Continuar?`
-      )
-    )
-      return;
-    const count = await recalcularFletesFredy(fredyItems);
-    notify(`${count} fletes de Fredy Hernández actualizados`, 'success');
+    setRecalcTarget(fredyItems);
   };
 
   const handleSaveProvNum = async (d: Pedido) => {
@@ -518,6 +513,20 @@ export const ProvisionesView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(recalcTarget && recalcTarget.length > 0)}
+        title="Recalcular Fletes Fredy Hernández"
+        description={`Se recalcularán y guardarán en Firestore ${recalcTarget?.length || 0} registros de Fredy Hernández según tarifa (3.5% + $400/caja).`}
+        confirmLabel="Recalcular Lote"
+        onConfirm={async () => {
+          if (!recalcTarget) return;
+          const count = await recalcularFletesFredy(recalcTarget);
+          notify(`${count} fletes de Fredy Hernández actualizados`, 'success');
+          setRecalcTarget(null);
+        }}
+        onCancel={() => setRecalcTarget(null)}
+      />
     </div>
   );
 };

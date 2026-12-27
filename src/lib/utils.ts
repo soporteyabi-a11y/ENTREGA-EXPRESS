@@ -369,3 +369,13 @@ export function exportFullBackupJson(payload: {
     `BACKUP_LATIN_PRODUCTS_${new Date().toISOString().split('T')[0]}.json`
   );
 }
+
+export function isSafeHttpUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}

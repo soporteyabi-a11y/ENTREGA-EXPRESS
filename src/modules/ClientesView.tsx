@@ -3,6 +3,7 @@ import { Plus, Search, Pencil, Trash2, X, Download } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
 import type { Cliente } from '../types/logistics';
 import { PaginationBar } from '../components/PaginationBar';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 import { downloadJson } from '../lib/utils';
 
 const MALLA_OPCIONES = [
@@ -22,6 +23,7 @@ export const ClientesView: React.FC = () => {
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Cliente | null>(null);
   const [form, setForm] = useState<Omit<Cliente, 'id'>>({
     nombre: '',
     sucursales: '',
@@ -219,12 +221,7 @@ export const ClientesView: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            if (window.confirm(`¿Eliminar definitivamente a ${c.nombre}?`)) {
-                              await deleteCliente(c.id);
-                              notify('Cliente eliminado', 'info');
-                            }
-                          }}
+                          onClick={() => setDeleteTarget(c)}
                           className="p-1.5 rounded-md border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -396,6 +393,21 @@ export const ClientesView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Eliminar Cliente"
+        description={`¿Eliminar definitivamente a ${deleteTarget?.nombre || ''}?`}
+        confirmLabel="Eliminar Cliente"
+        danger
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await deleteCliente(deleteTarget.id);
+          notify('Cliente eliminado', 'info');
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

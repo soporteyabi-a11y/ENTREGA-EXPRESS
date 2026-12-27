@@ -4,6 +4,8 @@ import { useLogistics } from '../context/LogisticsContext';
 import { num, fmtCOP, normalizarTexto } from '../lib/utils';
 import { ChartCanvas } from '../components/ChartCanvas';
 import { PaginationBar } from '../components/PaginationBar';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
+import type { Pedido } from '../types/logistics';
 import type { ChartConfiguration } from 'chart.js';
 
 export const DiferenciasView: React.FC = () => {
@@ -11,6 +13,7 @@ export const DiferenciasView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [mesFilter, setMesFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<Pedido | null>(null);
   const pageSize = 10;
 
   const mesesOptions = useMemo(() => {
@@ -308,12 +311,7 @@ export const DiferenciasView: React.FC = () => {
                     <td className="px-4 py-3 text-center">
                       <button
                         type="button"
-                        onClick={async () => {
-                          if (window.confirm('¿Eliminar este registro?')) {
-                            await deletePedido(p.id);
-                            notify('Registro eliminado', 'info');
-                          }
-                        }}
+                        onClick={() => setDeleteTarget(p)}
                         className="p-1.5 rounded-md border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -334,6 +332,22 @@ export const DiferenciasView: React.FC = () => {
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Eliminar Registro de Auditoría"
+        description={`Se eliminará el registro PV ${deleteTarget?.pv || deleteTarget?.solicitudNo || ''} (${deleteTarget?.cliente || ''}).`}
+        confirmLabel="Eliminar y Auditar"
+        danger
+        requireReason
+        onConfirm={async (reason) => {
+          if (!deleteTarget) return;
+          await deletePedido(deleteTarget.id, reason);
+          notify('Registro eliminado y auditado', 'info');
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

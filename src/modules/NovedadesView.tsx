@@ -11,8 +11,10 @@ import {
   Lock,
 } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
+import { isSafeHttpUrl } from '../lib/utils';
 import type { Novedad } from '../types/logistics';
 import { PaginationBar } from '../components/PaginationBar';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 
 const TIPOS_NOVEDAD = [
   'Observación General',
@@ -46,6 +48,7 @@ export const NovedadesView: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<'none' | 'single' | 'all'>('none');
   const [printTarget, setPrintTarget] = useState<Novedad | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Novedad | null>(null);
 
   const [form, setForm] = useState<Omit<Novedad, 'id' | 'timestamp'>>({
     titulo: '',
@@ -274,13 +277,13 @@ export const NovedadesView: React.FC = () => {
                     <span>
                       Responsable: <strong className="text-slate-200">{n.responsable || '-'}</strong>
                     </span>
-                    {n.imageUrl && (
+                    {isSafeHttpUrl(n.imageUrl) && (
                       <>
                         <span className="text-slate-600">·</span>
                         <a
                           href={n.imageUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noreferrer noopener"
                           className="inline-flex items-center gap-1 text-cyan-400 hover:underline"
                         >
                           Ver evidencia <ExternalLink className="w-3 h-3" />
@@ -330,12 +333,7 @@ export const NovedadesView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (window.confirm('¿Eliminar esta novedad?')) {
-                        await deleteNovedad(n.id);
-                        notify('Novedad eliminada', 'info');
-                      }
-                    }}
+                    onClick={() => setDeleteTarget(n)}
                     title="Eliminar"
                     className="p-2 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 cursor-pointer"
                   >
@@ -510,6 +508,21 @@ export const NovedadesView: React.FC = () => {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Eliminar Novedad"
+        description={`¿Eliminar esta novedad (${deleteTarget?.titulo || ''})?`}
+        confirmLabel="Eliminar"
+        danger
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await deleteNovedad(deleteTarget.id);
+          notify('Novedad eliminada', 'info');
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

@@ -23,6 +23,7 @@ import {
 } from '../lib/utils';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 
 interface SolicitudesViewProps {
   onEditPedido: (p: Pedido) => void;
@@ -60,6 +61,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   const [fCiudad, setFCiudad] = useState('');
   const [fEstado, setFEstado] = useState('');
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<Pedido | null>(null);
   const pageSize = 12;
 
   const mesesDisponibles = useMemo(() => {
@@ -121,11 +123,16 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     setPage(1);
   };
 
-  const handleDelete = async (p: Pedido) => {
-    if (!window.confirm(`¿Eliminar definitivamente el registro PV ${p.pv || p.solicitudNo}?`)) return;
+  const handleDelete = (p: Pedido) => {
+    setDeleteTarget(p);
+  };
+
+  const confirmDelete = async (reason?: string) => {
+    if (!deleteTarget) return;
     try {
-      await deletePedido(p.id);
-      notify('Registro eliminado de Firestore', 'success');
+      await deletePedido(deleteTarget.id, reason);
+      notify('Registro eliminado y auditado', 'success');
+      setDeleteTarget(null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al eliminar';
       notify(msg, 'error');
@@ -450,6 +457,17 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Eliminar Solicitud / Pedido"
+        description={`Se eliminará definitivamente el registro PV ${deleteTarget?.pv || deleteTarget?.solicitudNo || ''} (${deleteTarget?.cliente || 'Sin cliente'}). Esta acción queda registrada en la bitácora de auditoría.`}
+        confirmLabel="Eliminar y Auditar"
+        danger
+        requireReason
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };
